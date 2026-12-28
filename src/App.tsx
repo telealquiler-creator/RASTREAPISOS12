@@ -73,6 +73,7 @@ import {
   syncRestoredBackupToFirestore,
 } from './lib/firestore';
 import {
+  ADMIN_CONTACT_EMAIL,
   ADMIN_EMAILS,
   DEFAULT_FILTERS,
   loadUserAccountData,
@@ -500,11 +501,11 @@ export default function App() {
   );
   const canAccessCrm = Boolean(
     accountData &&
-      !isClientPreview &&
-      (isAdmin ||
-        accountData.profile.role === 'central' ||
+      !(isClientPreview && accountData.profile.role === 'central') &&
+      (accountData.profile.role === 'central' ||
         accountData.profile.role === 'distribuidor' ||
-        accountData.profile.role === 'afiliado')
+        accountData.profile.role === 'afiliado' ||
+        accountData.profile.role === 'verificador')
   );
   const canAccessVerifier = Boolean(
     accountData &&
@@ -3466,12 +3467,19 @@ export default function App() {
     }));
   };
 
-  const handleAddSupportMessage = (subject: string, message: string) => {
+  const handleAddSupportMessage = (
+    subject: string,
+    message: string,
+    routing?: { toEmail: string; toLabel: string; ccEmail?: string }
+  ) => {
     const newMsg = {
       id: `msg-${Date.now()}`,
       subject,
       message,
       createdAt: new Date().toISOString(),
+      ...(routing?.toEmail ? { toEmail: routing.toEmail } : {}),
+      ...(routing?.toLabel ? { toLabel: routing.toLabel } : {}),
+      ...(routing?.ccEmail ? { ccEmail: routing.ccEmail } : {}),
     };
     updateAccountData(
       (prev) => ({
@@ -3668,8 +3676,8 @@ export default function App() {
           accountData &&
           !isFreemiumRestricted &&
           accountData.profile.plan === 'premium' &&
-          accountData.profile.role !== 'verificador' &&
-          accountData.profile.role !== 'afiliado'
+          (accountData.profile.role === 'cliente' ||
+            (isClientPreview && accountData.profile.role === 'central'))
             ? getPremiumDaysRemaining(
                 accountData.profile.plan,
                 accountData.invoices
@@ -3680,8 +3688,8 @@ export default function App() {
           accountData &&
           !isFreemiumRestricted &&
           accountData.profile.plan === 'premium' &&
-          accountData.profile.role !== 'verificador' &&
-          accountData.profile.role !== 'afiliado'
+          (accountData.profile.role === 'cliente' ||
+            (isClientPreview && accountData.profile.role === 'central'))
             ? getPremiumRemainingMs(
                 accountData.profile.plan,
                 accountData.invoices
@@ -3804,13 +3812,7 @@ export default function App() {
           <CrmPanel
             currentUserUid={user.uid}
             currentUserEmail={user.email}
-            currentUserRole={
-              accountData.profile.role === 'verificador'
-                ? 'verificador'
-                : isAdmin
-                ? 'central'
-                : accountData.profile.role
-            }
+            currentUserRole={accountData.profile.role}
             allUsers={crmDirectory}
             activityEvents={crmActivity}
             globalConditions={crmGlobalConditions}
@@ -3876,6 +3878,12 @@ export default function App() {
         ) : currentView === 'visitas' ? (
           <VisitsCalendarView
             visits={visits}
+            isAgendaMode={
+              accountData?.profile.role === 'central' ||
+              accountData?.profile.role === 'distribuidor' ||
+              accountData?.profile.role === 'afiliado' ||
+              accountData?.profile.role === 'verificador'
+            }
             onBackToSearch={() => {
               setCurrentView('buscar');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4400,6 +4408,96 @@ export default function App() {
               showBuyButton={
                 !accountData || isAdmin || isFreemiumRestricted
               }
+              contactRouting={(() => {
+                const role = accountData.profile.role;
+                const selfEmail = (accountData.profile.email || '').trim().toLowerCase();
+                const findSuperior = () => {
+                  const candidateIds = [
+                    accountData.profile.parentId,
+                    accountData.profile.distributorId,
+                  ].filter(Boolean) as string[];
+                  for (const cid of candidateIds) {
+                    const match = crmDirectory.find(
+                      (u) =>
+                        u.uid === cid &&
+                        u.email &&
+                        u.email.trim().toLowerCase() !== selfEmail
+                    );
+                    if (match) return match;
+                  }
+                  if (role === 'verificador') {
+                    return (
+                      crmDirectory.find(
+                        (u) =>
+                          u.role === 'distribuidor' &&
+                          u.email &&
+                          u.email.trim().toLowerCase() !== selfEmail
+                      ) || null
+                    );
+                  }
+                  return null;
+                };
+
+                if (role === 'distribuidor') {
+                  return {
+                    toEmail: ADMIN_CONTACT_EMAIL,
+                    toLabel: 'Admin (Central)',
+                    note: 'Como Distribuidor, solo puedes contactar con el correo del Administrador.',
+                  };
+                }
+                if (role === 'afiliado') {
+                  const superior = findSuperior();
+                  if (
+                    superior &&
+                    superior.email.trim().toLowerCase() !==
+                      ADMIN_CONTACT_EMAIL.toLowerCase()
+                  ) {
+                    return {
+                      toEmail: superior.email,
+                      toLabel: `${superior.displayName} (${USER_ROLE_LABELS[superior.role]})`,
+                      ccEmail: ADMIN_CONTACT_EMAIL,
+                      note: 'Como Afiliado, tu mensaje se dirige a tu superior con copia automática al Administrador.',
+                    };
+                  }
+                  return {
+                    toEmail: ADMIN_CONTACT_EMAIL,
+                    toLabel: 'Admin (Central)',
+                    note: 'Como Afiliado, aún no tienes superior distinto asignado: el mensaje se envía al Administrador.',
+                  };
+                }
+                if (role === 'verificador') {
+                  const superior = findSuperior();
+                  if (
+                    superior &&
+                    superior.email.trim().toLowerCase() !==
+                      ADMIN_CONTACT_EMAIL.toLowerCase()
+                  ) {
+                    return {
+                      toEmail: superior.email,
+                      toLabel: `${superior.displayName} (${USER_ROLE_LABELS[superior.role]})`,
+                      ccEmail: ADMIN_CONTACT_EMAIL,
+                      note: 'Como Verificador, solo puedes contactar con tu superior (Distribuidor), con copia al Administrador.',
+                    };
+                  }
+                  return {
+                    toEmail: ADMIN_CONTACT_EMAIL,
+                    toLabel: 'Admin (Central)',
+                    note: 'Como Verificador sin distribuidor asignado, el mensaje se dirige al Administrador.',
+                  };
+                }
+                if (role === 'central') {
+                  return {
+                    toEmail: ADMIN_CONTACT_EMAIL,
+                    toLabel: 'Admin (Central)',
+                    note: 'Como Administrador puedes dar de alta a cualquier usuario con la categoría que elijas desde el CRM.',
+                  };
+                }
+                return {
+                  toEmail: ADMIN_CONTACT_EMAIL,
+                  toLabel: 'Admin (Central)',
+                  note: 'Como Cliente (Freemium o Premium), solo puedes contactar con el Administrador.',
+                };
+              })()}
             />
           </div>
         )}

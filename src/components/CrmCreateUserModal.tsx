@@ -94,8 +94,19 @@ export function CrmCreateUserModal({
     }
 
     const parent = allVisibleUsers.find((u) => u.uid === parentId);
+    const allowedForEffectiveParent = parent
+      ? getAllowedChildRoles(parent.role)
+      : allowedRoles;
+    const effectiveRole: UserRole =
+      viewerRole === 'central'
+        ? role
+        : allowedForEffectiveParent.includes(role)
+        ? role
+        : allowedRoles.includes(role)
+        ? role
+        : allowedRoles[0] || 'cliente';
     const resolvedDistributorId =
-      role === 'distribuidor'
+      effectiveRole === 'distribuidor'
         ? ''
         : parent?.role === 'distribuidor'
         ? parent.uid
@@ -111,8 +122,8 @@ export function CrmCreateUserModal({
       preferredProvince: preferredProvince.trim().slice(0, 80) || 'Valencia',
       taxId: taxId.trim().slice(0, 40),
       billingAddress: '',
-      role,
-      plan: role === 'cliente' ? plan : 'premium',
+      role: effectiveRole,
+      plan: effectiveRole === 'cliente' ? plan : 'premium',
       status: 'activo',
       parentId: parent ? parent.uid : '',
       distributorId: resolvedDistributorId,
@@ -225,17 +236,25 @@ export function CrmCreateUserModal({
               <span className="text-xs font-bold text-[#06143d]">
                 Tipo / nivel
               </span>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as UserRole)}
-                className="mt-1 w-full rounded-lg border border-[#d6dee8] bg-white px-3 py-2 text-sm font-semibold text-[#06143d] focus:border-[#06143d] focus:outline-none"
-              >
-                {allowedRoles.map((r) => (
-                  <option key={r} value={r}>
-                    {USER_ROLE_LABELS[r]}
-                  </option>
-                ))}
-              </select>
+              {viewerRole === 'verificador' ? (
+                <div className="mt-1 rounded-lg border border-[#d6dee8] bg-[#f8fafc] px-3 py-2 text-sm font-semibold text-[#06143d]">
+                  Afiliado (única opción para Verificador)
+                </div>
+              ) : (
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as UserRole)}
+                  className="mt-1 w-full rounded-lg border border-[#d6dee8] bg-white px-3 py-2 text-sm font-semibold text-[#06143d] focus:border-[#06143d] focus:outline-none"
+                >
+                  {allowedRoles.map((r) => (
+                    <option key={r} value={r}>
+                      {r === 'central'
+                        ? 'Coadministrador (Central)'
+                        : USER_ROLE_LABELS[r]}
+                    </option>
+                  ))}
+                </select>
+              )}
             </label>
 
             {role === 'cliente' ? (

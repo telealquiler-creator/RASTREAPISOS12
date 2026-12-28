@@ -26,6 +26,7 @@ import {
 
 interface VisitsCalendarViewProps {
   visits: ScheduledVisit[];
+  isAgendaMode?: boolean;
   onBackToSearch: () => void;
   onNewManualVisit: () => void;
   onEditVisit: (visit: ScheduledVisit) => void;
@@ -65,6 +66,7 @@ function toDateKey(year: number, monthIndex: number, day: number): string {
 
 export function VisitsCalendarView({
   visits,
+  isAgendaMode = false,
   onBackToSearch,
   onNewManualVisit,
   onEditVisit,
@@ -144,31 +146,34 @@ export function VisitsCalendarView({
           </span>
           <div>
             <h1 className="font-display text-xl font-extrabold text-[#06143d]">
-              Mi calendario de visitas
+              {isAgendaMode ? 'Mi agenda' : 'Mi calendario de visitas'}
             </h1>
             <p className="mt-0.5 text-xs text-[#5c6f84]">
-              Organiza tus citas aquí y añádelas con 1 clic a tu Google Calendar, Apple
-              Calendar u Outlook para detectar coincidencias con otros planes.
+              {isAgendaMode
+                ? 'Aquí podrás organizar tus eventos, citas, visitas o tareas relacionadas con la red.'
+                : 'Organiza tus citas aquí y añádelas con 1 clic a tu Google Calendar, Apple Calendar u Outlook para detectar coincidencias con otros planes.'}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onBackToSearch}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd6df] bg-white px-3 text-xs font-bold text-[#0f2342] hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Volver al listado</span>
-          </button>
+          {!isAgendaMode && (
+            <button
+              type="button"
+              onClick={onBackToSearch}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd6df] bg-white px-3 text-xs font-bold text-[#0f2342] hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Volver al listado</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onNewManualVisit}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#06143d] px-3.5 text-xs font-extrabold text-white hover:bg-[#102766]"
           >
             <CalendarPlus className="h-4 w-4" />
-            <span>Nueva visita</span>
+            <span>{isAgendaMode ? 'Nuevo evento' : 'Nueva visita'}</span>
           </button>
         </div>
       </section>
@@ -270,7 +275,11 @@ export function VisitsCalendarView({
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-display text-base font-extrabold text-[#06143d]">
               {selectedDay
-                ? `Visitas del ${formatVisitDateEs(selectedDay)}`
+                ? isAgendaMode
+                  ? `Citas y tareas del ${formatVisitDateEs(selectedDay)}`
+                  : `Visitas del ${formatVisitDateEs(selectedDay)}`
+                : isAgendaMode
+                ? `Todas las citas, eventos, visitas, tareas, etc... (${visits.length})`
                 : `Todas las visitas (${visits.length})`}
             </h2>
             {selectedDay && (
@@ -279,7 +288,7 @@ export function VisitsCalendarView({
                 onClick={() => setSelectedDay('')}
                 className="text-xs font-bold text-[#2563eb] hover:underline"
               >
-                Ver todas
+                {isAgendaMode ? 'Ver todas' : 'Ver todas'}
               </button>
             )}
           </div>
@@ -287,7 +296,11 @@ export function VisitsCalendarView({
           {displayedVisits.length === 0 ? (
             <p className="rounded-xl border border-dashed border-[#cbd5e1] p-6 text-center text-xs text-[#64748b]">
               {selectedDay
-                ? 'No tienes visitas programadas este día.'
+                ? isAgendaMode
+                  ? 'No tienes citas, eventos, visitas ni tareas programadas este día.'
+                  : 'No tienes visitas programadas este día.'
+                : isAgendaMode
+                ? 'Todavía no has agendado ninguna cita, evento, visita ni tarea. Pulsa «Nuevo evento» arriba.'
                 : 'Todavía no has agendado ninguna visita. Pulsa «Agendar visita» en cualquier anuncio o «Nueva visita» arriba.'}
             </p>
           ) : (
@@ -369,7 +382,7 @@ export function VisitsCalendarView({
                       <button
                         type="button"
                         onClick={() => onEditVisit(visit)}
-                        aria-label="Editar visita"
+                        aria-label={isAgendaMode ? 'Editar evento' : 'Editar visita'}
                         className="inline-flex h-7 items-center gap-1 rounded-md border border-[#cfd6df] bg-white px-2 text-[11px] font-bold text-[#0f2342] hover:bg-slate-50"
                       >
                         <Edit3 className="h-3 w-3" />
@@ -390,7 +403,7 @@ export function VisitsCalendarView({
                         <button
                           type="button"
                           onClick={() => setPendingDeleteId(visit.id)}
-                          aria-label="Eliminar visita"
+                          aria-label={isAgendaMode ? 'Eliminar evento' : 'Eliminar visita'}
                           className="ml-auto flex h-7 w-7 items-center justify-center rounded-md border border-[#fecaca] bg-white text-[#b91c1c] hover:bg-[#fef2f2]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />

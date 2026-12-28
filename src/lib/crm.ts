@@ -270,11 +270,13 @@ export function getEffectiveConditions(
 export function getAllowedChildRoles(parentRole: UserRole): UserRole[] {
   switch (parentRole) {
     case 'central':
-      return ['distribuidor', 'afiliado', 'verificador', 'cliente'];
+      return ['central', 'distribuidor', 'verificador', 'afiliado', 'cliente'];
     case 'distribuidor':
-      return ['afiliado', 'verificador', 'cliente'];
+      return ['verificador', 'afiliado', 'cliente'];
+    case 'verificador':
+      return ['afiliado'];
     case 'afiliado':
-      return ['cliente'];
+      return ['afiliado', 'cliente'];
     default:
       return [];
   }
@@ -440,7 +442,13 @@ export function getVisibleCrmUsers(
   viewerUid: string,
   viewerRole: UserRole
 ): CrmUserRecord[] {
-  if (viewerRole === 'central') {
+  const viewerRecord = allUsers.find((u) => u.uid === viewerUid);
+  const isMainAdmin =
+    viewerRole === 'central' &&
+    (!viewerRecord ||
+      ADMIN_EMAILS.has((viewerRecord.email || '').trim().toLowerCase()) ||
+      !viewerRecord.parentId);
+  if (isMainAdmin) {
     return allUsers;
   }
   const childrenMap = new Map<string, string[]>();

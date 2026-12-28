@@ -643,11 +643,14 @@ export async function createSupportMessageInFirestore(
   const cleanId = sanitizeId(msg.id, 'msg');
   const path = `users/${userId}/supportMessages/${cleanId}`;
   try {
+    const routingHeader = msg.toEmail
+      ? `[Para: ${msg.toEmail}${msg.ccEmail ? ` | CC: ${msg.ccEmail}` : ''}]\n`
+      : '';
     await setDoc(doc(db, 'users', userId, 'supportMessages', cleanId), {
       ownerId: userId,
       id: cleanId,
       subject: clip(msg.subject || 'Consulta', 160),
-      message: clip(msg.message || '', 3000) || '-',
+      message: clip(`${routingHeader}${msg.message || ''}`, 3000) || '-',
       createdAtText: clip(msg.createdAt || new Date().toISOString(), 40),
       createdAt: serverTimestamp(),
     });

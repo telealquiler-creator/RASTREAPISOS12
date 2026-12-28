@@ -92,6 +92,9 @@ export interface SupportMessage {
   subject: string;
   message: string;
   createdAt: string;
+  toEmail?: string;
+  toLabel?: string;
+  ccEmail?: string;
 }
 
 export interface BillingInvoice {

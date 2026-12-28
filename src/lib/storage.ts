@@ -15,6 +15,8 @@ export const ADMIN_EMAILS = new Set([
   'asociacioninmobiliaria2012@gmail.com',
 ]);
 
+export const ADMIN_CONTACT_EMAIL = 'asociacioninmobiliaria2012@gmail.com';
+
 function isValidRole(value: unknown): value is UserRole {
   return (
     value === 'central' ||

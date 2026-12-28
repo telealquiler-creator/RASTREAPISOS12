@@ -154,26 +154,42 @@ export function Header({
     setMenuOpen(false);
   };
 
+  const isCentralRole = userInfo?.roleLabel === 'Central';
   const isVerifierRole = userInfo?.roleLabel === 'Verificador';
   const isPartnerRestrictedRole =
     userInfo?.roleLabel === 'Distribuidor' ||
     userInfo?.roleLabel === 'Afiliado' ||
     userInfo?.roleLabel === 'Verificador';
-  const crmLabel = isVerifierRole ? 'CRM Verificador' : 'CRM';
+  const isAgendaRole = isCentralRole || isPartnerRestrictedRole;
+  const crmLabel = isCentralRole
+    ? 'CRM Admin'
+    : userInfo?.roleLabel === 'Distribuidor'
+    ? 'CRM Distribuidor'
+    : userInfo?.roleLabel === 'Afiliado'
+    ? 'CRM Afiliado'
+    : isVerifierRole
+    ? 'CRM Verificador'
+    : 'CRM';
 
   const accountMenuItems: { label: string; view: AppView; count?: number }[] = [
     { label: 'Perfil', view: 'perfil' },
     {
-      label: 'Facturas',
+      label: isPartnerRestrictedRole ? 'Cobros' : 'Facturas',
       view: 'facturas',
       count: counts.pendingInvoices,
     },
-    { label: 'Visitas', view: 'visitas', count: visitsCount },
-    { label: 'Tienda a la carta', view: 'tienda' },
+    {
+      label: isAgendaRole ? 'Mi agenda' : 'Visitas',
+      view: 'visitas',
+      count: visitsCount,
+    },
+    ...(!isPartnerRestrictedRole
+      ? [{ label: 'Tienda a la carta', view: 'tienda' as AppView }]
+      : []),
     ...(!isPartnerRestrictedRole && canAccessVerifier
       ? [{ label: 'Verificador', view: 'verificador' as AppView }]
       : []),
-    ...(!isPartnerRestrictedRole && canAccessCrm
+    ...(canAccessCrm
       ? [{ label: crmLabel, view: 'crm' as AppView }]
       : []),
     { label: 'Contactar', view: 'contactar' },
@@ -227,17 +243,19 @@ export function Header({
               >
                 Buscar
               </button>
-              <button
-                type="button"
-                onClick={() => handleSelect('tienda')}
-                className={`whitespace-nowrap text-sm font-semibold transition-colors ${
-                  currentView === 'tienda'
-                    ? 'text-[#ff4d36]'
-                    : 'text-[#4f6278] hover:text-[#0f2342]'
-                }`}
-              >
-                Tienda
-              </button>
+              {!isPartnerRestrictedRole && (
+                <button
+                  type="button"
+                  onClick={() => handleSelect('tienda')}
+                  className={`whitespace-nowrap text-sm font-semibold transition-colors ${
+                    currentView === 'tienda'
+                      ? 'text-[#ff4d36]'
+                      : 'text-[#4f6278] hover:text-[#0f2342]'
+                  }`}
+                >
+                  Tienda
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleSelect('visitas')}
@@ -247,7 +265,7 @@ export function Header({
                     : 'text-[#4f6278] hover:text-[#0f2342]'
                 }`}
               >
-                <span>Visitas</span>
+                <span>{isAgendaRole ? 'Mi agenda' : 'Visitas'}</span>
                 {visitsCount > 0 && (
                   <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0b7a4b] px-1 text-[10px] font-bold text-white tabular-nums">
                     {visitsCount}
@@ -267,7 +285,7 @@ export function Header({
                   Verificador
                 </button>
               )}
-              {!isPartnerRestrictedRole && canAccessCrm && (
+              {canAccessCrm && (
                 <button
                   type="button"
                   onClick={() => handleSelect('crm')}
@@ -362,7 +380,11 @@ export function Header({
                     <div
                       role="menu"
                       aria-label="Opciones de Mi cuenta"
-                      className="absolute right-0 mt-2.5 max-h-[82vh] w-[min(92vw,420px)] overflow-y-auto rounded-2xl border border-[#e2e8f0] bg-white shadow-xl"
+                      className={`absolute right-0 mt-2.5 max-h-[82vh] overflow-y-auto rounded-2xl border border-[#e2e8f0] bg-white shadow-xl ${
+                        isPartnerRestrictedRole
+                          ? 'w-[min(92vw,260px)]'
+                          : 'w-[min(92vw,420px)]'
+                      }`}
                     >
                       {userInfo && (
                         <div className="border-b border-[#eef2f6] bg-[#f8fafc] px-4 py-2.5 text-[11px] text-[#4f6278]">
@@ -373,7 +395,10 @@ export function Header({
                             </p>
                             <span
                               className={
-                                userInfo.isPremium
+                                userInfo.roleLabel === 'Verificador' ||
+                                userInfo.roleLabel === 'Afiliado'
+                                  ? 'font-extrabold text-[#1d4ed8]'
+                                  : userInfo.isPremium
                                   ? 'font-extrabold text-[#0f7a3d]'
                                   : 'font-extrabold text-[#0f2342]'
                               }
@@ -387,8 +412,20 @@ export function Header({
                         </div>
                       )}
 
-                      <div className="grid grid-cols-1 divide-y divide-[#eef2f6] p-2 sm:grid-cols-2 sm:gap-2 sm:divide-y-0">
-                        <div className="pb-2 sm:border-r sm:border-[#eef2f6] sm:pr-2 sm:pb-0">
+                      <div
+                        className={`p-2 ${
+                          isPartnerRestrictedRole
+                            ? 'grid grid-cols-1'
+                            : 'grid grid-cols-1 divide-y divide-[#eef2f6] sm:grid-cols-2 sm:gap-2 sm:divide-y-0'
+                        }`}
+                      >
+                        <div
+                          className={
+                            isPartnerRestrictedRole
+                              ? ''
+                              : 'pb-2 sm:border-r sm:border-[#eef2f6] sm:pr-2 sm:pb-0'
+                          }
+                        >
                           <p className="px-2.5 pb-1 text-[10px] font-extrabold tracking-wide text-[#64748b] uppercase">
                             Mi cuenta
                           </p>
@@ -417,34 +454,36 @@ export function Header({
                           </div>
                         </div>
 
-                        <div className="pt-2 sm:pt-0">
-                          <p className="px-2.5 pb-1 text-[10px] font-extrabold tracking-wide text-[#64748b] uppercase">
-                            Mis listas
-                          </p>
-                          <div className="space-y-0.5">
-                            {listMenuItems.map((item) => (
-                              <button
-                                key={item.view}
-                                role="menuitem"
-                                type="button"
-                                onClick={() => handleSelect(item.view)}
-                                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13px] font-bold transition-colors ${
-                                  currentView === item.view
-                                    ? 'bg-[#fff3f1] text-[#ff4d36]'
-                                    : 'text-[#06143d] hover:bg-[#f4f6f9]'
-                                }`}
-                              >
-                                <span className="truncate">{item.label}</span>
-                                {typeof item.count === 'number' &&
-                                  item.count > 0 && (
-                                    <span className="ml-2 shrink-0 rounded bg-[#eef2f6] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#475569] tabular-nums">
-                                      {item.count}
-                                    </span>
-                                  )}
-                              </button>
-                            ))}
+                        {!isPartnerRestrictedRole && (
+                          <div className="pt-2 sm:pt-0">
+                            <p className="px-2.5 pb-1 text-[10px] font-extrabold tracking-wide text-[#64748b] uppercase">
+                              Mis listas
+                            </p>
+                            <div className="space-y-0.5">
+                              {listMenuItems.map((item) => (
+                                <button
+                                  key={item.view}
+                                  role="menuitem"
+                                  type="button"
+                                  onClick={() => handleSelect(item.view)}
+                                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13px] font-bold transition-colors ${
+                                    currentView === item.view
+                                      ? 'bg-[#fff3f1] text-[#ff4d36]'
+                                      : 'text-[#06143d] hover:bg-[#f4f6f9]'
+                                  }`}
+                                >
+                                  <span className="truncate">{item.label}</span>
+                                  {typeof item.count === 'number' &&
+                                    item.count > 0 && (
+                                      <span className="ml-2 shrink-0 rounded bg-[#eef2f6] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#475569] tabular-nums">
+                                        {item.count}
+                                      </span>
+                                    )}
+                                </button>
+                              ))}
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
 
                       {!isPartnerRestrictedRole && (
@@ -542,8 +581,12 @@ export function Header({
           >
             {currentView === 'perfil' && !isAdmin
               ? 'Perfil de usuario'
-              : currentView === 'crm' && isVerifierRole
-              ? 'CRM Verificador'
+              : currentView === 'facturas' && isPartnerRestrictedRole
+              ? 'Cobros'
+              : currentView === 'visitas' && isAgendaRole
+              ? 'Mi agenda'
+              : currentView === 'crm'
+              ? crmLabel
               : VIEW_TITLES[currentView]}
           </p>
           {adminRoleSwitch && (

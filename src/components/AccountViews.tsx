@@ -54,7 +54,11 @@ interface AccountViewsProps {
     profile: UserProfile,
     opts?: { previewMode?: 'admin' | 'client' }
   ) => void;
-  onAddSupportMessage: (subject: string, message: string) => void;
+  onAddSupportMessage: (
+    subject: string,
+    message: string,
+    routing?: { toEmail: string; toLabel: string; ccEmail?: string }
+  ) => void;
   onToggleFavorite: (id: string) => void;
   onToggleCategory: (id: string, category: UserListingCategory) => void;
   onRestoreListing: (id: string, category: UserListingCategory) => void;
@@ -108,6 +112,12 @@ interface AccountViewsProps {
   onAddListingToCart?: (listing: PropertyListing) => void;
   onSelectAccessPass?: (productId: AccessPassProductId) => void;
   showBuyButton?: boolean;
+  contactRouting?: {
+    toEmail: string;
+    toLabel: string;
+    ccEmail?: string;
+    note?: string;
+  };
 }
 
 const LIST_VIEW_META: Partial<
@@ -220,7 +230,12 @@ export function AccountViews({
   onAddListingToCart,
   onSelectAccessPass,
   showBuyButton = false,
+  contactRouting,
 }: AccountViewsProps) {
+  const isPartnerRoleGlobal =
+    accountData.profile.role === 'distribuidor' ||
+    accountData.profile.role === 'afiliado' ||
+    accountData.profile.role === 'verificador';
   const [isSendingReset, setIsSendingReset] = useState(false);
   const [resetFeedback, setResetFeedback] = useState<{
     type: 'success' | 'error';
@@ -257,10 +272,23 @@ export function AccountViews({
   const handleSendSupport = (e: FormEvent) => {
     e.preventDefault();
     if (!subject.trim() || !message.trim()) return;
-    onAddSupportMessage(subject.trim(), message.trim());
+    const routingPayload = contactRouting
+      ? {
+          toEmail: contactRouting.toEmail,
+          toLabel: contactRouting.toLabel,
+          ...(contactRouting.ccEmail ? { ccEmail: contactRouting.ccEmail } : {}),
+        }
+      : undefined;
+    onAddSupportMessage(subject.trim(), message.trim(), routingPayload);
     setSubject('');
     setMessage('');
-    onNotify('Consulta guardada en tu historial de soporte.');
+    onNotify(
+      contactRouting?.ccEmail
+        ? `Consulta registrada para ${contactRouting.toEmail} (con copia a ${contactRouting.ccEmail}).`
+        : contactRouting
+        ? `Consulta registrada para ${contactRouting.toEmail}.`
+        : 'Consulta guardada en tu historial de soporte.'
+    );
   };
 
   // Render list views (Favoritos, Contactados, Descartados, No disponibles, Alquilados)
@@ -438,14 +466,16 @@ export function AccountViews({
     return (
       <div className="space-y-6">
         <div>
-          <button
-            type="button"
-            onClick={onBackToSearch}
-            className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#5c6f84] hover:text-[#0f2342]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Volver al listado
-          </button>
+          {!isPartnerRoleGlobal && (
+            <button
+              type="button"
+              onClick={onBackToSearch}
+              className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#5c6f84] hover:text-[#0f2342]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Volver al listado
+            </button>
+          )}
           <h1 className="font-display text-2xl font-extrabold text-[#0f2342]">
             Perfil de usuario
           </h1>
@@ -557,43 +587,11 @@ export function AccountViews({
                 )}
               </div>
 
-              {(() => {
-                const effectiveRole = accountData.profile.role;
-                if (isClienteSummary) {
-                  return null;
-                }
-                if (effectiveRole === 'distribuidor') {
-                  return (
-                    <p className="mt-3 text-xs font-semibold text-[#06143d]">
-                      El admin JOSE ANTONIO VALLS SERRA te dio de alta
-                    </p>
-                  );
-                }
-                if (effectiveRole === 'afiliado') {
-                  const rawDist = (accountData.profile.invitedBy || '').trim();
-                  const distLabel = rawDist
-                    ? /^distribuidor\b/i.test(rawDist)
-                      ? rawDist
-                      : `distribuidor ${rawDist}`
-                    : 'distribuidor';
-                  return (
-                    <p className="mt-3 text-xs font-semibold text-[#06143d]">
-                      El {distLabel.replace(/^El\s+/i, '')} te dio de alta
-                    </p>
-                  );
-                }
-                if (accountData.profile.invitedBy) {
-                  return (
-                    <p className="mt-3 text-xs text-[#4f6278]">
-                      Alta gestionada por:{' '}
-                      <strong className="text-[#06143d]">
-                        {accountData.profile.invitedBy}
-                      </strong>
-                    </p>
-                  );
-                }
-                return null;
-              })()}
+              {!isAffiliateRole && (
+                <p className="mt-3 text-xs font-semibold text-[#06143d]">
+                  El admin JOSE ANTONIO VALLS SERRA te dio de alta
+                </p>
+              )}
 
               {/* Vertical hierarchy: only visible to Admin, Distribuidor and Afiliado */}
               {canViewRoleHierarchy && (
@@ -865,52 +863,17 @@ export function AccountViews({
             </div>
 
             {/* Sección ¿Quién lo dio de alta? */}
-            {(() => {
-              const effectiveRole = accountData.profile.role;
-              const rawInvited = (accountData.profile.invitedBy || '').trim();
-              let message = '';
-              let helper =
-                'Solo un usuario superior puede crear cuentas de equipo (Distribuidor, Afiliado o Verificador).';
-
-              if (effectiveRole === 'cliente' || requiresUpgrade) {
-                message = rawInvited
-                  ? `Alta gestionada por: ${rawInvited}`
-                  : 'Alta propia (se registró por su cuenta)';
-                helper =
-                  'Si alguien se registra por su cuenta, solo puede crear una cuenta de Cliente (Freemium o Premium). Para cuentas de equipo debe darlo de alta un superior.';
-              } else if (effectiveRole === 'distribuidor') {
-                message = 'El admin JOSE ANTONIO VALLS SERRA te dio de alta';
-              } else if (effectiveRole === 'afiliado') {
-                const distLabel =
-                  rawInvited && !/^central$/i.test(rawInvited)
-                    ? /^distribuidor\b/i.test(rawInvited)
-                      ? rawInvited
-                      : `distribuidor ${rawInvited}`
-                    : 'distribuidor';
-                message = `El ${distLabel.replace(/^El\s+/i, '')} te dio de alta`;
-              } else if (effectiveRole === 'central') {
-                message = 'Administrador principal · JOSE ANTONIO VALLS SERRA';
-              } else {
-                message =
-                  rawInvited && !/^central$/i.test(rawInvited)
-                    ? `Alta gestionada por: ${rawInvited}`
-                    : 'El admin JOSE ANTONIO VALLS SERRA te dio de alta';
-              }
-
-              return (
-                <div className="sm:col-span-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4">
-                  <p className="text-xs font-extrabold uppercase tracking-wide text-[#0f2342]">
-                    ¿Quién lo dio de alta?
-                  </p>
-                  <p className="mt-1.5 text-sm font-semibold text-[#06143d]">
-                    {message}
-                  </p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-[#64748b]">
-                    {helper}
-                  </p>
-                </div>
-              );
-            })()}
+            <div className="sm:col-span-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[#0f2342]">
+                ¿Quién lo dio de alta?
+              </p>
+              <p className="mt-1.5 text-sm font-semibold text-[#06143d]">
+                El admin JOSE ANTONIO VALLS SERRA te dio de alta
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-[#64748b]">
+                Solo un usuario superior puede crear cuentas de equipo (Distribuidor, Afiliado o Verificador).
+              </p>
+            </div>
           </div>
 
           <div className="mt-6 flex justify-end">
@@ -926,8 +889,12 @@ export function AccountViews({
     );
   }
 
-  // Facturas
+  // Facturas / Cobros
   if (view === 'facturas') {
+    const isPartnerRole =
+      accountData.profile.role === 'distribuidor' ||
+      accountData.profile.role === 'afiliado' ||
+      accountData.profile.role === 'verificador';
     const pendingInvoices = accountData.invoices.filter(
       (inv) => inv.status === 'Pendiente'
     );
@@ -941,24 +908,33 @@ export function AccountViews({
       <div className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <button
-              type="button"
-              onClick={onBackToSearch}
-              className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#5c6f84] hover:text-[#0f2342]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Volver al listado
-            </button>
+            {!isPartnerRole && (
+              <button
+                type="button"
+                onClick={onBackToSearch}
+                className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#5c6f84] hover:text-[#0f2342]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Volver al listado
+              </button>
+            )}
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h1 className="font-display text-2xl font-extrabold text-[#0f2342]">
-                Facturas
+                {isPartnerRole ? 'Cobros' : 'Facturas'}
               </h1>
               {(() => {
+                const isClientPreviewMode = Boolean(
+                  canEditRoleAndPlan &&
+                    !isAdmin &&
+                    (accountData.profile.role === 'central' ||
+                      accountData.profile.role === 'cliente')
+                );
+                const isClienteRole =
+                  accountData.profile.role === 'cliente' || isClientPreviewMode;
                 const daysLeft =
                   requiresUpgrade ||
                   accountData.profile.plan !== 'premium' ||
-                  accountData.profile.role === 'verificador' ||
-                  accountData.profile.role === 'afiliado'
+                  !isClienteRole
                     ? null
                     : getPremiumDaysRemaining(
                         accountData.profile.plan,
@@ -973,7 +949,8 @@ export function AccountViews({
               })()}
             </div>
             <p className="mt-1 text-sm text-[#5c6f84]">
-              Consulta, imprime y descarga las facturas de tu cuenta (
+              Consulta, imprime y descarga{' '}
+              {isPartnerRole ? 'los cobros' : 'las facturas'} de tu cuenta (
               {accountData.ownerEmail}).
             </p>
           </div>
@@ -983,7 +960,7 @@ export function AccountViews({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-[#dce3ec] bg-white p-4">
             <p className="text-xs font-bold tracking-wide text-[#64748b] uppercase">
-              Pendiente de abonar
+              {isPartnerRole ? 'Pendiente de cobro' : 'Pendiente de abonar'}
             </p>
             <div className="mt-1 flex items-baseline justify-between">
               <span className="font-display text-2xl font-extrabold text-[#b45309] tabular-nums">
@@ -991,14 +968,20 @@ export function AccountViews({
               </span>
               <span className="text-xs font-semibold text-[#5c6f84] tabular-nums">
                 {pendingInvoices.length}{' '}
-                {pendingInvoices.length === 1 ? 'factura' : 'facturas'}
+                {isPartnerRole
+                  ? pendingInvoices.length === 1
+                    ? 'cobro'
+                    : 'cobros'
+                  : pendingInvoices.length === 1
+                  ? 'factura'
+                  : 'facturas'}
               </span>
             </div>
           </div>
 
           <div className="rounded-xl border border-[#dce3ec] bg-white p-4">
             <p className="text-xs font-bold tracking-wide text-[#64748b] uppercase">
-              Total abonado
+              {isPartnerRole ? 'Total cobrado' : 'Total abonado'}
             </p>
             <div className="mt-1 flex items-baseline justify-between">
               <span className="font-display text-2xl font-extrabold text-[#0b7a4b] tabular-nums">
@@ -1006,7 +989,13 @@ export function AccountViews({
               </span>
               <span className="text-xs font-semibold text-[#5c6f84] tabular-nums">
                 {paidInvoices.length}{' '}
-                {paidInvoices.length === 1 ? 'abonada' : 'abonadas'}
+                {isPartnerRole
+                  ? paidInvoices.length === 1
+                    ? 'cobrado'
+                    : 'cobrados'
+                  : paidInvoices.length === 1
+                  ? 'abonada'
+                  : 'abonadas'}
               </span>
             </div>
           </div>
@@ -1022,7 +1011,8 @@ export function AccountViews({
               >
                 <div className="space-y-1">
                   <p className="font-mono text-xs font-bold text-[#92400e]">
-                    PENDIENTE DE PAGO · {inv.number}
+                    {isPartnerRole ? 'PENDIENTE DE COBRO' : 'PENDIENTE DE PAGO'} ·{' '}
+                    {inv.number}
                   </p>
                   <h2 className="font-display text-lg font-extrabold text-[#06143d]">
                     {inv.concept}
@@ -1061,18 +1051,20 @@ export function AccountViews({
                     <Printer className="h-4 w-4" />
                     <span>Imprimir</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveInvoiceId(inv.id);
-                      setInvoiceModalMode('pay');
-                      setInvoiceAutoPrint(false);
-                    }}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#ff4d36] px-4 text-xs font-bold text-white hover:bg-[#e63e28]"
-                  >
-                    <CreditCard className="h-4 w-4" />
-                    <span>Pagar</span>
-                  </button>
+                  {!isPartnerRole && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveInvoiceId(inv.id);
+                        setInvoiceModalMode('pay');
+                        setInvoiceAutoPrint(false);
+                      }}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#ff4d36] px-4 text-xs font-bold text-white hover:bg-[#e63e28]"
+                    >
+                      <CreditCard className="h-4 w-4" />
+                      <span>Pagar</span>
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -1084,10 +1076,11 @@ export function AccountViews({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-base font-extrabold text-[#0f2342]">
-                Listado de facturas
+                {isPartnerRole ? 'Listado de cobros' : 'Listado de facturas'}
               </h2>
               <p className="mt-0.5 text-xs text-[#64748b]">
-                Consulta, imprime, descarga y gestiona tus facturas.
+                Consulta, imprime, descarga y gestiona{' '}
+                {isPartnerRole ? 'tus cobros' : 'tus facturas'}.
               </p>
             </div>
 
@@ -1103,7 +1096,7 @@ export function AccountViews({
                         : 'text-[#5c6f84] hover:text-[#0f2342]'
                     }`}
                   >
-                    Todas ({accountData.invoices.length})
+                    {isPartnerRole ? 'Todos' : 'Todas'} ({accountData.invoices.length})
                   </button>
                   <button
                     type="button"
@@ -1125,7 +1118,7 @@ export function AccountViews({
                         : 'text-[#5c6f84] hover:text-[#0f2342]'
                     }`}
                   >
-                    Abonadas ({paidInvoices.length})
+                    {isPartnerRole ? 'Cobrados' : 'Abonadas'} ({paidInvoices.length})
                   </button>
                 </div>
 
@@ -1133,7 +1126,11 @@ export function AccountViews({
                   type="button"
                   onClick={() => {
                     downloadInvoicesCsv(accountData.invoices);
-                    onNotify('Listado de facturas exportado en CSV.');
+                    onNotify(
+                      isPartnerRole
+                        ? 'Listado de cobros exportado en CSV.'
+                        : 'Listado de facturas exportado en CSV.'
+                    );
                   }}
                   className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#cfd6df] bg-white px-3 text-xs font-bold text-[#0f2342] hover:bg-slate-50"
                 >
@@ -1159,10 +1156,11 @@ export function AccountViews({
               return (
                 <div className="py-6 text-center">
                   <p className="text-sm font-semibold text-[#0f2342]">
-                    No hay facturas en esta vista
+                    No hay {isPartnerRole ? 'cobros' : 'facturas'} en esta vista
                   </p>
                   <p className="mt-1 text-xs text-[#5c6f84]">
-                    Cambia el filtro superior para consultar el resto de facturas.
+                    Cambia el filtro superior para consultar el resto de{' '}
+                    {isPartnerRole ? 'cobros' : 'facturas'}.
                   </p>
                 </div>
               );
@@ -1196,7 +1194,7 @@ export function AccountViews({
                             <span>{inv.concept}</span>
                             {isPaid && inv.paidAt && (
                               <span className="block text-[11px] text-[#64748b] tabular-nums">
-                                Abonada el{' '}
+                                {isPartnerRole ? 'Cobrado el' : 'Abonada el'}{' '}
                                 {new Date(inv.paidAt).toLocaleDateString('es-ES')}
                                 {inv.paymentMethod
                                   ? ` · ${inv.paymentMethod}`
@@ -1215,7 +1213,11 @@ export function AccountViews({
                                   : 'bg-[#fef3c7] text-[#92400e]'
                               }`}
                             >
-                              {isPaid ? 'Abonada' : 'Pendiente'}
+                              {isPaid
+                                ? isPartnerRole
+                                  ? 'Cobrado'
+                                  : 'Abonada'
+                                : 'Pendiente'}
                             </span>
                           </td>
                           <td className="py-3 text-right whitespace-nowrap">
@@ -1227,7 +1229,7 @@ export function AccountViews({
                                   setInvoiceModalMode('view');
                                   setInvoiceAutoPrint(false);
                                 }}
-                                title="Ver factura"
+                                title={isPartnerRole ? 'Ver cobro' : 'Ver factura'}
                                 className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#cfd6df] bg-white px-2.5 text-xs font-bold text-[#0f2342] hover:bg-slate-50"
                               >
                                 <Eye className="h-3.5 w-3.5" />
@@ -1254,17 +1256,23 @@ export function AccountViews({
                                     accountData.profile
                                   ).then(() => {
                                     onNotify(
-                                      `Factura ${inv.number} descargada.`
+                                      isPartnerRole
+                                        ? `Cobro ${inv.number} descargado.`
+                                        : `Factura ${inv.number} descargada.`
                                     );
                                   });
                                 }}
-                                title="Descargar factura"
+                                title={
+                                  isPartnerRole
+                                    ? 'Descargar cobro'
+                                    : 'Descargar factura'
+                                }
                                 className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#cfd6df] bg-white px-2.5 text-xs font-bold text-[#0f2342] hover:bg-slate-50"
                               >
                                 <Download className="h-3.5 w-3.5" />
                                 <span className="hidden sm:inline">Descargar</span>
                               </button>
-                              {!isPaid && (
+                              {!isPaid && !isPartnerRole && (
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1315,22 +1323,32 @@ export function AccountViews({
   }
 
   // Contactar
+  const mailtoHref = contactRouting
+    ? `mailto:${encodeURIComponent(contactRouting.toEmail)}?${new URLSearchParams({
+        ...(contactRouting.ccEmail ? { cc: contactRouting.ccEmail } : {}),
+        ...(subject.trim() ? { subject: subject.trim() } : {}),
+        ...(message.trim() ? { body: message.trim() } : {}),
+      }).toString()}`
+    : null;
+
   return (
     <div className="space-y-6">
       <div>
-        <button
-          type="button"
-          onClick={onBackToSearch}
-          className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#5c6f84] hover:text-[#0f2342]"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Volver al listado
-        </button>
+        {!isPartnerRoleGlobal && (
+          <button
+            type="button"
+            onClick={onBackToSearch}
+            className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#5c6f84] hover:text-[#0f2342]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Volver al listado
+          </button>
+        )}
         <h1 className="font-display text-2xl font-extrabold text-[#0f2342]">
           Contactar
         </h1>
         <p className="mt-1 text-sm text-[#5c6f84]">
-          Envía una consulta o aviso relacionado con tu cuenta o con algún anuncio.
+          Envía una consulta o aviso relacionado con tu cuenta.
         </p>
       </div>
 
@@ -1339,6 +1357,42 @@ export function AccountViews({
         className="rounded-xl border border-[#dce3ec] bg-white p-5 sm:p-6"
       >
         <div className="space-y-4">
+          {contactRouting && (
+            <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4 text-xs">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div>
+                  <p className="font-bold tracking-wide text-[#64748b] uppercase">
+                    Para (destinatario fijo)
+                  </p>
+                  <p className="mt-0.5 font-extrabold text-[#06143d]">
+                    {contactRouting.toLabel}
+                  </p>
+                  <p className="text-[#4f6278] break-all">
+                    {contactRouting.toEmail}
+                  </p>
+                </div>
+                {contactRouting.ccEmail && (
+                  <div>
+                    <p className="font-bold tracking-wide text-[#64748b] uppercase">
+                      En copia (CC)
+                    </p>
+                    <p className="mt-0.5 font-extrabold text-[#06143d]">
+                      Admin (Central)
+                    </p>
+                    <p className="text-[#4f6278] break-all">
+                      {contactRouting.ccEmail}
+                    </p>
+                  </div>
+                )}
+              </div>
+              {contactRouting.note && (
+                <p className="mt-2.5 border-t border-[#e2e8f0] pt-2 text-[11px] text-[#5c6f84]">
+                  {contactRouting.note}
+                </p>
+              )}
+            </div>
+          )}
+
           <div>
             <label
               htmlFor="support-subject"
@@ -1352,7 +1406,7 @@ export function AccountViews({
               required
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="Ej.: Consulta sobre mi cuenta o anuncio Ref. 16"
+              placeholder="Ej.: Consulta sobre mi cuenta"
               className="h-10 w-full rounded-lg border border-[#cfd6df] bg-white px-3 text-sm text-[#0f2342] focus:border-[#0f2342] focus:outline-none"
             />
           </div>
@@ -1375,7 +1429,15 @@ export function AccountViews({
             />
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {mailtoHref && (
+              <a
+                href={mailtoHref}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#0f2342] bg-white px-4 text-xs font-bold text-[#0f2342] transition-colors hover:bg-[#0f2342] hover:text-white"
+              >
+                Abrir en mi correo
+              </a>
+            )}
             <button
               type="submit"
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#ff4d36] px-5 text-sm font-bold text-white hover:bg-[#e63e28]"
@@ -1403,6 +1465,16 @@ export function AccountViews({
                     {new Date(msg.createdAt).toLocaleString('es-ES')}
                   </span>
                 </div>
+                {(msg.toEmail || msg.ccEmail) && (
+                  <p className="mt-0.5 text-[11px] font-semibold text-[#475569]">
+                    {msg.toEmail && (
+                      <span>
+                        Para: {msg.toLabel ? `${msg.toLabel} (${msg.toEmail})` : msg.toEmail}
+                      </span>
+                    )}
+                    {msg.ccEmail && <span> · CC: {msg.ccEmail}</span>}
+                  </p>
+                )}
                 <p className="mt-1 text-xs leading-relaxed text-[#5c6f84]">
                   {msg.message}
                 </p>
